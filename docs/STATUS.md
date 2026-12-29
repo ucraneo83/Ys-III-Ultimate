@@ -2,7 +2,8 @@
 
 **Test devices (user, 2026-12-29, relayed by the U.N. Squadron session):** the user cannot test on
 Windows, only on a Steam Deck (or Android, for emulation). The first build for the user is therefore
-the Linux / Steam Deck one, which the framework has not proven yet; Windows comes after it.
+the Linux / Steam Deck one, which the framework has not proven yet. **Clarified later that day:** a Windows and a Steam Deck release are both needed and equally
+important. Say plainly that the Windows build has not been run on Windows by the user.
 
 **Packaging (user's rule, 2026-12-29):** Windows and Steam Deck builds are made and packed the way
 Quintet Recomp does it, see `D:\ClaudeCode\WSL-DIRECTOR\BUILDS-WINDOWS-STEAMDECK.md`: `YsIII-Windows.zip`,
@@ -11,6 +12,45 @@ Open point: a package with recompiled Ys III code is derived from the game. We s
 either the player's own disc is recompiled on their side (the framework's port-kit way) or the package
 holds only the interpreter, as Quintet's does. Settle before the first package; the Network Overlord
 must be told if recompiled code would ship.
+
+## 2026-12-29, 03:12-04:11: FIRST BOSS BEATEN (ticket 2026-12-29-045, released)
+
+Played by script in the interpreter, with save states and many reloads; no memory was changed, no cheats.
+- Main cave, second visit to the miner, key, the locked top-right room, the boss, his reward: 200
+  experience, 200 gold, full health, Long Sword. No crash or broken picture seen in the pictures taken.
+- Adol: level 7, 80 health, chain mail, Power Ring, Shield Ring, Long Sword (not yet put on), 1,966 gold.
+- **Go on from state `longsword`** (in the boss's room).
+- Still open, as before: sound (off), motion, comparison with a reference emulator, native code (0 steps).
+- Code recorded: 72 files `~/ys3/work/play/*/code.jsonl` (private), one per run, for the native build.
+- **Next: prepare the native build from these recordings and compare it with the interpreter.** New ticket.
+- One short WSL stall (WSAETIMEDOUT) at 04:05, reported to the WSL Director.
+
+What was learned (tools/play.py has it built in):
+- Way to the top-right room: right ledge, jump into the notch of the rock, one step out, jump up and right.
+- Boss: touching him is harmless. Crouch and strike beside him; wait at screen x 206 when he is far.
+  With 73 health he lost 60 % of his bar; with 64 plus a Healing Herb (100 gold, RUN uses it) he was beaten.
+- Herb shop: the building left of the weapon shop. Roy's mother: the dark house left of the arcade.
+
+## 2026-12-29, 01:24-02:54: playing to the first boss (ticket 2026-12-29-019): NOT reached yet
+
+All in the interpreter; nothing recompiled. `tools/play.py` plays by commands, with save states.
+- Works: walking, shop, equipment, world map, stairs, fighting, levels, treasure, the Chester and miner
+  scene, healing outside the mine, leaving to town and back.
+- Reached once: Power Ring, Roy's Pendant, Storehouse Key (state `key`, only 6 health). The key opens the
+  boss's door, top right of the main cave. He could not get back there alive, so the run went back to an
+  earlier state to train first. The pendant and key have to be fetched again from there.
+- **Go on from state `farmC8`:** level 6, 19 of 70 health, strength 45, defence 50, 2,785 experience (level 7
+  at 3,000), 2,734 gold, ring energy 249, on the safe rock. Next: train to level 7 (9 rounds), out to heal,
+  chain mail (1,500), then pendant, key, boss. New ticket requested (75 min).
+- Lessons: I jumps and talks, II strikes, SELECT is the menu, RUN skips the opening. Damage taken falls
+  quickly with each level. Walkers must be let come: stand still and strike. In the fly caves keep running.
+- Safe training: bottom left of the main cave, on the rock by the ring room's door. Commands per round:
+  `LEFT 70; w 60; RIGHT 40; w 60; x 40; RIGHT 4; fight - 280` = 24 experience in 544 frames, no damage.
+- Way up in the main cave: right ledge by a jump from the upper left platform, stairs up, jump left,
+  stairs to the middle landing (climb when the walker is at the far end), stairs to the entrance.
+- States: `~/ys3/work/play/states` (private; valid only with this very build). Code captures: `play/s*/code.jsonl`.
+- Addresses (RAM bank F8): X `$008B`, Y `$008D`, gold `$0D16`, health `$0D18`, level-1 `$0D1B`, strength
+  `$0D1C`, defence `$0D1D`, max health `$0D1E`, next level at `$0D20`, ring energy `$0D23`.
 
 ## 2026-12-28, 23:50: FIRST BOOT WORKS, up to the first town (ticket 2026-12-28-091, released)
 

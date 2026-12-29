@@ -8,7 +8,7 @@ lists Ys III among its tested games.
 
 ## Status
 
-**Bring-up (2026-12-28): boots to the first town in the interpreter; nothing recompiled or playable yet, nothing published.** See
+**Bring-up (since 2026-12-28): played by script to the first boss in the interpreter (2026-12-29); nothing recompiled yet and no build to play.** See
 [docs/STATUS.md](docs/STATUS.md) for the current step and
 [docs/DESIGN.md](docs/DESIGN.md) for scope and the enhancement roadmap.
 

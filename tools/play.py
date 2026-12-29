@@ -9,6 +9,11 @@ Commands:  w N              wait N frames
            BTN*K [G]        press K times, 6 frames each, with G frames between (default 24)
            shot             add a picture to this call's sheet      auto N   picture every N frames (0 = off)
            save NAME        save state NAME                         mem ADDR LEN   show memory (physical, hex)
+           x N              walk to X position N                    st   show position, health, gold
+           atk DIR N        walk (DIR, or - to stand) N frames while striking with II (I jumps); stops if health falls
+                            to the 'guard' value (guard N, default 6) or the map changes
+           fight DIR N      walk DIR (- to stay, HUNT to go after enemies, DIR! to run on) for N frames and strike enemies that come into reach
+           boss N           fight the first boss for N frames
            quit             end the runner cleanly (this writes the code capture)
 Each 'do' that takes pictures writes ~/ys3/work/play/last.png. A state loads only into a new 'serve'
 made with the same build, disc, card and save memory. Needs a GRANTED ticket; all output is private.
@@ -70,6 +75,249 @@ class Game:
         self.advance(n)
         self.c.call("clear_input")
 
+    def word(self, a):
+        return int.from_bytes(self.c.read_memory(0x1F0000 + a, 2), "little")
+
+    def stats(self):
+        w = self.word
+        return (f"f{self.frame()} x {w(0x8B)} y {w(0x8D)} hp {w(0xD18)} gold {w(0xD16)} "
+                f"d10: {self.c.read_memory(0x1F0D10, 24).hex(' ')}")
+
+    def sprites(self):
+        """Sprites of the last frame: screen x, y, pattern, attributes (palette in the low 4 bits)."""
+        state = self.c.read_video_state()
+        sat, self.scroll = state["satb"], (state["line_scroll_x"][110], state["line_scroll_y"][110])   # inside the game window
+        got = [(sat[i + 1] - 32, sat[i] - 64, sat[i + 2] >> 1, sat[i + 3]) for i in range(0, 256, 4)]
+        return [t for t in got if -32 < t[0] < 272 and -32 < t[1] < 170]
+
+    def goto(self, want):
+        last, still = None, 0
+        for _ in range(120):
+            x = self.word(0x8B)
+            if abs(x - want) <= 4:      # he stops on every 8th position
+                break
+            still = still + 1 if x == last else 0
+            if still > 8:
+                return f"stuck at x {x}"
+            last = x
+            n = max(1, min(8, abs(x - want) // 2))
+            self.c.call("set_input", port=0, mask=BITS["RIGHT" if x < want else "LEFT"])
+            self.advance(n)
+            if n < 4:      # let him stop, so that he does not run past the mark
+                self.c.call("clear_input")
+                self.advance(3)
+        self.c.call("clear_input")
+        self.advance(4)
+        for k in range(10):     # last steps one by one: a tap of 4 to 6 frames moves him 8
+            x = self.word(0x8B)
+            if abs(x - want) < 4:
+                break
+            self.c.call("set_input", port=0, mask=BITS["RIGHT" if x < want else "LEFT"])
+            self.advance(4 + k // 3)
+            self.c.call("clear_input")
+            self.advance(5)
+        return f"x {self.word(0x8B)}"
+
+    guard = 6
+    facing = 0
+    reach = 36          # distance between sprite corners at which a strike is started
+
+    def threats(self):
+        """Adol's place and the enemies as (dx, dy), nearest first. Palettes 13-15: Adol, scenery, frame."""
+        got = self.sprites()
+        me = [(x, y) for x, y, _, a in got if a & 15 == 13]
+        if not me:
+            return None, []
+        self.facing = BITS["LEFT" if any(a & 0x800 for _, _, _, a in got if a & 15 == 13) else "RIGHT"]
+        ax, ay = min(x for x, _ in me), min(y for _, y in me)
+        foes = {(x - ax, y - ay) for x, y, p, a in got if a & 15 < 13 and p != 0x89}   # 89: chest
+        return (ax, ay), sorted(foes, key=lambda d: abs(d[0]) + abs(d[1]))
+
+    # First boss: his body's sprite patterns, without his shots and the blade above
+    BODY = set(range(0x90, 0x9C)) | set(range(0xA0, 0xAA)) | set(range(0xB0, 0xB9)) | set(range(0xC0, 0xC9))
+
+    def bars(self):
+        """Adol's health and the length of the boss's yellow bar in the picture (240 = full)."""
+        meta, rgb = self.c.capture("guest")
+        w = len(rgb) // 3 // 240 if len(rgb) % (240 * 3) == 0 else meta["width"]
+        best = 0
+        for y in range(184, 194):
+            row = rgb[y * w * 3:(y + 1) * w * 3]
+            best = max(best, sum(1 for x in range(46, min(w, 290))
+                                 if row[x * 3] > 200 and row[x * 3 + 1] > 200 and row[x * 3 + 2] < 90))
+        return f"hp {self.word(0xD18)} boss {best}"
+
+    crouch = True
+    camp = 0
+    dodge = True
+    herb = False
+
+    def boss(self, n):
+        """Stay close to the first boss and keep striking (touching him does no harm)."""
+        first, hp, log, lost, was = self.frame(), self.word(0xD18), [self.stats()], 0, None
+        while self.frame() - first < n:
+            got = self.sprites()
+            me = [x for x, _, _, a in got if a & 15 == 13]
+            body = [x for x, y, p, a in got if a & 15 in (0, 9) and p in self.BODY and 72 <= y <= 120]
+            if not me or not body:
+                self.c.call("clear_input")
+                self.advance(4)
+                lost += 1
+                if lost > 60:
+                    log.append("no boss in sight")
+                    break
+                continue
+            lost = 0
+            # when he dashes, copies trail behind him: he is the one furthest from where he was
+            bx = body[0] if was is None else max(body, key=lambda x: abs(x - was)) if len(body) > 6 else min(body)
+            was = bx
+            dx = bx - min(me)          # his body is 32 wide, Adol 16, the sword reaches 24 further
+            side = BITS["RIGHT" if dx > -8 else "LEFT"]
+            ax = min(me)
+            # daggers falling from above: step out from under them
+            fall = [x - ax for x, y, p, a in got if a & 15 == 0 and p in (0xBF, 0xBD) and 30 <= y <= 112
+                    and abs(x - ax) < 16]
+            if self.dodge and fall and not -50 <= dx <= 32:
+                away = "LEFT" if (sum(fall) >= 0 and ax > 40) or ax > 236 else "RIGHT"
+                self.c.call("set_input", port=0, mask=BITS[away])
+                self.advance(6)
+            elif self.camp and abs(dx) > 70:      # he jumps from side to side: wait where he comes back
+                if ax < self.camp - 6 or ax > self.camp + 10:
+                    self.c.call("set_input", port=0, mask=BITS["RIGHT" if ax < self.camp else "LEFT"])
+                else:
+                    self.c.call("set_input", port=0, mask=BITS["DOWN"])
+                self.advance(3)
+            elif not -50 <= dx <= 32:
+                self.c.call("set_input", port=0, mask=side)
+                self.advance(3)
+            else:
+                if self.away(got, side):
+                    self.c.call("set_input", port=0, mask=side)
+                    self.advance(2)
+                low = BITS["DOWN"] if self.crouch else 0     # shots and daggers fly at chest height
+                self.c.call("set_input", port=0, mask=low)
+                self.advance(1)
+                self.c.call("set_input", port=0, mask=low | 2)
+                self.advance(4)
+                self.c.call("set_input", port=0, mask=low)
+                self.advance(5)
+            now = self.word(0xD18)
+            if now != hp:
+                log.append(f"f{self.frame()} hp {hp}>{now} dx {dx}")
+                hp = now
+            if hp <= 9 and self.herb:           # RUN uses the healing herb
+                self.herb = False
+                self.c.call("set_input", port=0, mask=BITS["RUN"])
+                self.advance(6)
+                self.c.call("clear_input")
+                self.advance(4)
+                log.append(f"f{self.frame()} HERB, bars {self.bars()}")
+                hp = self.word(0xD18)
+            if hp == 0:
+                break
+        self.c.call("clear_input")
+        return "\n".join([*log[-40:], self.stats()])
+
+    def away(self, got, side):
+        """Is Adol looking away from this side?"""
+        left = any(a & 0x800 for _, _, _, a in got if a & 15 == 13)
+        return left != (side == BITS["LEFT"])
+
+    def fight(self, way, n):
+        dash, way = way.endswith("!"), way.rstrip("!")
+        hunt = way == "HUNT"
+        move = 0 if way == "-" or hunt else sum(BITS[b] for b in way.split("+"))
+        start, log = self.stats(), []
+        home = self.word(0x8B)
+        hp, first = self.word(0xD18), self.frame()
+        strikes, before, seen, still, place, tries, waited = 0, [], 0, 0, None, 0, 0
+        while self.frame() - first < n:
+            me, foes = self.threats()
+            t, near = self.frame(), []
+            for dx, dy in foes:
+                # where it will be when the sword is out, judged from the last look
+                old = min(before, key=lambda d: abs(d[0] - dx) + abs(d[1] - dy), default=None)
+                vx = (dx - old[0]) / max(1, t - seen) if old and abs(old[0] - dx) < 40 else 0
+                if min(abs(dx), abs(dx + 4 * max(-4, min(4, vx)))) <= self.reach and -28 <= dy <= 40:
+                    near.append((dx, dy))
+            if dash:     # keep running: strike only what is ahead
+                near = [d for d in near if d[0] * (1 if move & BITS["RIGHT"] else -1) > 6]
+            close = [] if dash else [d for d in foes if self.reach < abs(d[0]) <= 84 and -28 <= d[1] <= 30]
+            if not near and close and waited < 70:     # stand and let it come; look towards it
+                side = BITS["RIGHT" if close[0][0] > 0 else "LEFT"]
+                self.c.call("set_input", port=0, mask=0 if self.facing == side else side)
+                self.advance(2)
+                waited += 2
+                before, seen = foes, t
+                continue
+            waited = 0 if not close else waited
+            before, seen = foes, t
+            if near:
+                dx, dy = near[0]
+                side, away = BITS["RIGHT"], BITS["LEFT"]
+                if dx < 0:
+                    side, away = away, side
+                low = BITS["DOWN"] if dy >= 14 else 0
+                if abs(dx) < 14 and low:       # it is under him: step back first
+                    self.c.call("set_input", port=0, mask=away)
+                    self.advance(10)
+                    self.c.call("set_input", port=0, mask=side)
+                    self.advance(2)
+                elif self.facing != side:
+                    self.c.call("set_input", port=0, mask=side)
+                    self.advance(2)
+                self.c.call("set_input", port=0, mask=low)
+                self.advance(1)
+                self.c.call("set_input", port=0, mask=low | 2)
+                self.advance(3)
+                self.c.call("set_input", port=0, mask=low)
+                self.advance(6)
+                strikes += 1
+            else:
+                if hunt:      # go to the nearest enemy on about the same height, or pace up and down
+                    level = [d for d in foes if -40 <= d[1] <= 56]
+                    left = level[0][0] < 0 if level else (self.frame() - first) // 200 % 2
+                    move = BITS["LEFT" if left else "RIGHT"]
+                if way == "-":     # stay where he started
+                    off = self.word(0x8B) - home
+                    move = 0 if abs(off) < 6 else BITS["LEFT" if off > 0 else "RIGHT"]
+                self.c.call("set_input", port=0, mask=move)
+                self.advance(2)
+                here = (self.word(0x8B) >> 3, self.c.read_memory(0x1F1056, 1), self.c.read_memory(0x1F08CD, 1))
+                still = still + 1 if here == place and not hunt and way != "-" and move & 0xA0 else 0
+                place = here
+                if still > 60:     # something is in the way: step back, then jump; next time try stairs
+                    back = BITS["LEFT"] if move & BITS["RIGHT"] else BITS["RIGHT"]
+                    tries += 1
+                    plan = [[(back, 6), (1, 5), (move | 1, 50), (move, 20)],      # steep slope
+                            [(back, 40), (1, 4), (move | 1, 24), (move, 16)],     # low bridge
+                            [(back, 24), (move | BITS["UP"], 46)]][tries % 3]     # stairs
+                    for mask, frames in plan:
+                        self.c.call("set_input", port=0, mask=mask)
+                        self.advance(frames)
+                    still = 0
+            now = self.word(0xD18)
+            if now != hp:
+                log.append(f"f{self.frame()} hp {hp}>{now} foes {foes[:3]}")
+                hp = now
+            if hp <= self.guard:
+                log.append("STOP: health low")
+                break
+        self.c.call("clear_input")
+        return "\n".join([start, *log[-12:], f"{strikes} strikes", self.stats()])
+
+    def attack(self, way, n):
+        move = 0 if way == "-" else sum(BITS[b] for b in way.split("+"))
+        while n > 0:
+            self.c.call("set_input", port=0, mask=move | 2)
+            self.advance(4)
+            self.c.call("set_input", port=0, mask=move)
+            self.advance(8)
+            n -= 12
+            if self.word(0xD18) <= self.guard:
+                break
+        self.c.call("clear_input")
+
     def run(self, text):
         self.shots, said = [], []
         self.since = 0
@@ -89,6 +337,43 @@ class Game:
                 a, n = int(w[1], 16), int(w[2], 16)
                 data = b"".join(self.c.read_memory_block(a + i, min(4096, n - i)) for i in range(0, n, 4096))
                 said += [f"{a + i:06x} {data[i:i + 32].hex(' ')}" for i in range(0, n, 32)]
+            elif op == "st":
+                said.append(self.stats())
+            elif op == "camp":        # screen x where to wait for the boss (0 = always follow him)
+                self.camp = int(w[1])
+            elif op == "ambush":      # stand still until the boss is within N pixels
+                for _ in range(400):
+                    got = self.sprites()
+                    me = [x for x, _, _, a in got if a & 15 == 13]
+                    body = [x for x, y, p, a in got if a & 15 in (0, 9) and p in self.BODY and 72 <= y <= 120]
+                    if me and body and min(abs(x - min(me)) for x in body) <= int(w[1]):
+                        break
+                    self.c.advance(3)
+                said.append(f"ambush at f{self.frame()} hp {self.word(0xD18)}")
+            elif op == "herb":
+                self.herb = True
+            elif op == "bars":
+                said.append("BARS " + self.bars())
+            elif op == "dodge":
+                self.dodge = w[1] == "1"
+            elif op == "stand":
+                self.crouch = False
+            elif op == "boss":
+                said.append(self.boss(int(w[1])))
+            elif op == "fight":
+                said.append(self.fight(w[1], int(w[2])))
+            elif op == "scr":
+                self.sprites()
+                said.append(f"scroll {self.scroll}")
+            elif op == "spr":
+                said.append(" ".join(f"{x},{y}:{p:x}/{a:x}" for x, y, p, a in self.sprites()))
+            elif op == "x":
+                said.append(self.goto(int(w[1])))
+            elif op == "guard":
+                self.guard = int(w[1])
+            elif op == "atk":
+                self.attack(w[1], int(w[2]))
+                said.append(self.stats())
             elif op == "dump":
                 (self.out / w[1]).write_bytes(self.c.read_memory_block(int(w[2], 16), int(w[3], 16)))
                 said.append(f"dumped {self.out / w[1]}")
@@ -168,6 +453,7 @@ def serve(a):
         srv.listen(1)
         with DevClient(port[0], timeout=120.0) as c:
             game, end = Game(c, out), False
+            c.capture_video_state(True)
             print("ready", flush=True)
             while not end and host.poll() is None:
                 srv.settimeout(2)    # the runner drops a client that is silent for 5 seconds
@@ -182,6 +468,7 @@ def serve(a):
                     try:
                         said, end = game.run(text)
                     except Exception as e:  # keep the runner alive after a wrong command
+                        c.call("clear_input")
                         said = f"ERROR {type(e).__name__}: {e}"
                     conn.sendall(said.encode())
         host.wait(120)

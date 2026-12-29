@@ -2,7 +2,7 @@
 
 ## Decision trail
 
-- Scope session (2026-12-28) concluded a Ys III "Ultimate"
+- A scope session (2026-12-28) concluded a Ys III "Ultimate"
   recomp is feasible, best built on the **PC Engine-CD** version via
   **pcenginerecomp** (MIT; Ys III is its #1 listed tested game).
 - Rejected base: `aitorcachero/Ys-III-Recomp` (SNES template, black screen,
@@ -46,6 +46,26 @@ Layer incrementally, each optional, in roughly this order:
    but it is per-port work.
 
 **Cross-version artwork: skip** (not worth the effort; keep the PCE look).
+
+## Project standards (Class B: Windows + Steam Deck), checked 2026-12-29
+
+Source: `WSL-DIRECTOR/STANDARDS.md`. Nothing playable exists yet, so nearly all of it is open.
+
+| Essential | State |
+|---|---|
+| Native program, packed as Quintet Recomp does | open; recompiled code or interpreter only: undecided (STATUS.md) |
+| Sane default pad map, remapping, pad database, dead zone | open; framework has input profiles, not tried |
+| 1280x800 on the Deck, right aspect, legible text | open; the game's small text needs a look on the Deck |
+| Portable, no admin rights | open |
+| Save anywhere and state save | framework states work, but only within one build: player states need care |
+| **Reduced flashing switch, off by default** | **open; was missing from the roadmap, added here** |
+| Suspend / resume (Essential on the Deck) | open |
+| Documentation statement, licences | done in README and CREDITS |
+| "Windows build not run on real Windows hardware" | to be stated with the first release |
+
+Desirable: text and game speed (the game has its own MESSAGE SLOW/FAST), colour-blind modes, turbo.
+Settings menu: follow the layout of Quintet's shared menu, but write our own code. Its code is PolyForm
+Noncommercial, ours builds on an MIT framework.
 
 ## Framework facts (pcenginerecomp)
 
