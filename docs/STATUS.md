@@ -13,6 +13,21 @@ either the player's own disc is recompiled on their side (the framework's port-k
 holds only the interpreter, as Quintet's does. Settle before the first package; the Network Overlord
 must be told if recompiled code would ship.
 
+## 2026-12-29, 11:00: FIRST NATIVE BUILD, same result as the interpreter (ticket 2026-12-29-112, released)
+
+- `tools/native.py`: 74 recordings, 54,504 distinct instructions, compiled in 255 s with two jobs; program 8.7 MB.
+- Same button script from power-on, 14,400 frames (about 4 minutes: title, opening film, first town), once native
+  and once interpreted, in the same program. Compared every 1,200 frames: work memory, CD memory, all reported
+  machine values and the picture. **12 stages, all equal.** Native run: 410,944,994 native instructions, 0 interpreted.
+- **Speed without a window and without sound: native 111 frames/s, interpreter 93.** One run each on a shared
+  machine, native first, so only a rough figure: native is about a fifth faster, no more. Most of the time
+  is spent elsewhere (not measured where).
+- What it means for shipping: the interpreter alone already runs above the 60 needed on this machine. An
+  interpreter-only package holds no code of the game and looks possible. To be decided after a measurement on the
+  Steam Deck with window and sound.
+- Not checked: sound, video memory by itself, the mine and the first boss in the native build, any comparison with
+  an independent emulator. Equal to the interpreter does not mean equal to the real console.
+
 ## 2026-12-29, 03:12-04:11: FIRST BOSS BEATEN (ticket 2026-12-29-045, released)
 
 Played by script in the interpreter, with save states and many reloads; no memory was changed, no cheats.

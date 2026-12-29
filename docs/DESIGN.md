@@ -2,7 +2,7 @@
 
 ## Decision trail
 
-- A scope session (2026-12-28) concluded a Ys III "Ultimate"
+- Scope session (2026-12-28) concluded a Ys III "Ultimate"
   recomp is feasible, best built on the **PC Engine-CD** version via
   **pcenginerecomp** (MIT; Ys III is its #1 listed tested game).
 - Rejected base: `aitorcachero/Ys-III-Recomp` (SNES template, black screen,
@@ -66,6 +66,8 @@ Source: `WSL-DIRECTOR/STANDARDS.md`. Nothing playable exists yet, so nearly all 
 Desirable: text and game speed (the game has its own MESSAGE SLOW/FAST), colour-blind modes, turbo.
 Settings menu: follow the layout of Quintet's shared menu, but write our own code. Its code is PolyForm
 Noncommercial, ours builds on an MIT framework.
+
+The ordered steps to 95 % are in [PLAN.md](PLAN.md).
 
 ## Framework facts (pcenginerecomp)
 
