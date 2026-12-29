@@ -41,3 +41,8 @@ This project is built on **pcenginerecomp** (MIT, © 2026 Carl Prewitt Jr. and
 PC Engine Recomp contributors); that framework's licence and credits are kept as
 they are — see [CREDITS.md](CREDITS.md). We make no claim over the original game
 *Ys III: Wanderers from Ys*, its data, or any other version's assets.
+
+## Licence
+
+What this project adds is licensed under PolyForm Noncommercial 1.0.0; see [LICENSE](LICENSE).
+Other people's work keeps its own terms.
