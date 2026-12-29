@@ -1,0 +1,75 @@
+# Ys III Ultimate — design & scope
+
+## Decision trail
+
+- Scope session (2026-12-28) concluded a Ys III "Ultimate"
+  recomp is feasible, best built on the **PC Engine-CD** version via
+  **pcenginerecomp** (MIT; Ys III is its #1 listed tested game).
+- Rejected base: `aitorcachero/Ys-III-Recomp` (SNES template, black screen,
+  ~94% interpreted, PolyForm NC).
+- DECISION (user, 2026-12-28): build our own full port, although the port described
+  in the next point exists.
+- GATE (2026-12-28), since lifted by the user: `rages4calm/ys3recomp` is still 404, but the
+  framework's issues show an advanced, unpublished third-party Ys III port with
+  most of the roadmap below (widescreen, HD, smooth motion, quick saves) and a
+  planned public player-side setup. Evidence: [STATUS.md](STATUS.md).
+
+## Base = PC Engine CD-ROM² "Ys III"
+
+The PCE-CD version already gives, for free (they are in the player's own disc):
+- Red Book **CD music** and **voice acting**.
+- The **gentler CD balance**.
+
+## Firm model (hard rule)
+
+- Player supplies their **own** Ys III PCE-CD disc image (US) + PC Engine
+  **System Card** (BIOS). We ship **no game data and no BIOS, ever**.
+- Cross-version extras come only from the player's **own** ROMs of those
+  versions. We distribute none.
+- All enhancements are **our own code** layered via pcenginerecomp's
+  consumer/adapter interface and its reusable runtime helpers.
+
+## "Best of 3 + widescreen" enhancement roadmap (LATER — not the trial)
+
+Layer incrementally, each optional, in roughly this order:
+
+1. **Save states** — quick save/load (framework hotkeys exist).
+2. **Controller options** — remap, deadzones, 2/6-button, multiple profiles.
+3. **Subtitles for voiced scenes** — our own overlay for the CD voice acting.
+4. **Optional alternate soundtrack** — SNES / Genesis OST, from the player's
+   own ROMs only (MSU-style swap; framework CDDA path).
+5. **Optional harder-balance mode** — the SNES/PC-88 curve as an *opt-in*, never
+   replacing the PCE default (mirrors the Ys I&II "keep the base balance" rule).
+6. **Smoother scrolling** — the PCE version's main weakness; framework has
+   render-layer / sprite helpers.
+7. **Widescreen / ultrawide** — large effort; framework ships widescreen helpers
+   but it is per-port work.
+
+**Cross-version artwork: skip** (not worth the effort; keep the PCE look).
+
+## Framework facts (pcenginerecomp)
+
+- MIT, active, "ready for port development, in active development".
+- Workflow: inspect inputs → discover code (static + executed-code capture +
+  CD overlay maps) → prepare a native consumer (translated C++20) → build & test
+  (replay routes over TCP, compare state/images, checkpoints), feed newly
+  discovered code into the next build. Native-only execution stops at uncovered
+  code; hybrid execution interprets unseen paths so they can be captured.
+- Needs: Python 3.11+, CMake 3.20+, C++20 compiler, Ninja. SDL3 optional
+  (desktop), libchdr optional (CHD). Reads ISO, BIN/CUE (incl. WAVE tracks), CHD.
+- "card-data builds need no BIOS at run time" — but *producing* such a build and
+  running from the player's disc still needs the player's own files.
+- Has a **playtest mode** (mark-on-problem, residual-code log) useful for our
+  own QA once a build exists.
+
+## Our repo layout (planned)
+
+```
+YsIII-Ultimate/
+  README.md, CREDITS.md
+  docs/        DESIGN.md (this), STATUS.md
+  consumer/    our pinned pcenginerecomp consumer + enhancement adapters (later)
+  tools/       our build/test scripts (later)
+```
+The pcenginerecomp checkout itself lives in WSL at `~/ys3/pcenginerecomp`
+(cloned, not vendored here). Game data / captures / BIOS never enter this repo.
