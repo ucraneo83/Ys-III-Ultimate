@@ -13,7 +13,10 @@ Commands:  w N              wait N frames
            atk DIR N        walk (DIR, or - to stand) N frames while striking with II (I jumps); stops if health falls
                             to the 'guard' value (guard N, default 6) or the map changes
            fight DIR N      walk DIR (- to stay, HUNT to go after enemies, DIR! to run on) for N frames and strike enemies that come into reach
-           boss N           fight the first boss for N frames
+           boss N           fight the first boss for N frames; boss2 N the second one; brawl N: any boss, with God mode
+           go RIGHT|LEFT N  run on, striking and jumping when stuck, until the area changes (LOWRIGHT: strike low)
+           wx N             walk to place N in the room; stairs DOWN+RIGHT STEP  look for stairs from here on
+           god 0|1          God mode off or on (on at the start): health is filled up every 4 frames
            quit             end the runner cleanly (this writes the code capture)
 Each 'do' that takes pictures writes ~/ys3/work/play/last.png. A state loads only into a new 'serve'
 made with the same build, disc, card and save memory. Needs a GRANTED ticket; all output is private.
@@ -49,12 +52,24 @@ class Game:
     def frame(self):
         return self.c.call("status")["frame"]
 
+    god, saved = True, 0        # testing aid (user's rule, 2026-12-29): no damage; the game itself is not changed
+
+    def heal(self):
+        """God mode: fill health up again. A hit larger than all of it still kills, and is reported."""
+        data = self.c.read_memory(0x1F0D18, 8)
+        hp, full = int.from_bytes(data[:2], "little"), int.from_bytes(data[6:8], "little")
+        if 0 < hp < full:
+            self.c.write_memory(0x1F0D18, data[6:8], data[:2])
+            self.saved += full - hp
+
     def advance(self, n):
         while n > 0:
-            k = min(n, 600)
+            k = min(n, 4 if self.god else 600)
             if self.auto:
                 k = min(k, self.auto - self.since)
             self.c.advance(k)
+            if self.god:
+                self.heal()
             n -= k
             if self.auto:
                 self.since += k
@@ -80,8 +95,55 @@ class Game:
 
     def stats(self):
         w = self.word
-        return (f"f{self.frame()} x {w(0x8B)} y {w(0x8D)} hp {w(0xD18)} gold {w(0xD16)} "
+        aid = f"GOD(refilled {self.saved}) " if self.god else ""
+        return (f"f{self.frame()} {aid}room x {self.wx()} x {w(0x8B)} y {w(0x8D)} hp {w(0xD18)} gold {w(0xD16)} "
                 f"d10: {self.c.read_memory(0x1F0D10, 24).hex(' ')}")
+
+    def wx(self):
+        """Adol's place in the room: camera column ($0080, 8 pixels each) and his place on the screen."""
+        return self.word(0x80) * 8 + self.word(0x8B)
+
+    def walk(self, want, tries=90):
+        """Walk to a place in the room; God mode only (nothing is fought)."""
+        last, still = None, 0
+        for _ in range(tries):
+            d = want - self.wx()
+            if abs(d) <= 4:
+                break
+            still = still + 1 if self.wx() == last else 0
+            last = self.wx()
+            way = BITS["RIGHT" if d > 0 else "LEFT"]
+            if still > 5:          # a slope or a step: jump
+                for mask, frames in ((1, 5), (way | 1, 34)):
+                    self.c.call("set_input", port=0, mask=mask)
+                    self.advance(frames)
+                still = 0
+            self.c.call("set_input", port=0, mask=way)
+            self.advance(max(3, min(40, abs(d) // 2)))
+            if abs(d) < 24:
+                self.c.call("clear_input")
+                self.advance(4)
+        self.c.call("clear_input")
+        self.advance(6)
+        return f"room x {self.wx()}"
+
+    def stairs(self, way, step):
+        """Look for stairs (way: DOWN+RIGHT and so on), moving on by `step` pixels after each try."""
+        area, home = self.c.read_memory(0x1F0D27, 1), self.wx()
+        for k in range(14):
+            row = (self.word(0x84), self.word(0x8D))
+            self.c.call("set_input", port=0, mask=sum(BITS[b] for b in way.split("+")))
+            self.advance(16)
+            if self.c.read_memory(0x1F0D27, 1) != area or abs(self.word(0x84) * 8 + self.word(0x8D) - row[0] * 8 - row[1]) > 6:
+                at = self.wx()
+                self.advance(44)
+                self.c.call("clear_input")
+                self.advance(70)
+                return f"stairs {way} taken near room x {at}, try {k + 1}; {self.stats()}"
+            self.c.call("clear_input")
+            self.advance(4)
+            self.walk(home + step * (k + 1), 12)
+        return f"no stairs {way} from {home}; {self.stats()}"
 
     def sprites(self):
         """Sprites of the last frame: screen x, y, pattern, attributes (palette in the low 4 bits)."""
@@ -218,6 +280,57 @@ class Game:
         self.c.call("clear_input")
         return "\n".join([*log[-40:], self.stats()])
 
+    gap = 34            # second boss: distance to keep from the fire
+    near2, back2, late2 = 200, 124, 68     # second boss: where to strike, where to wait, when to leave
+
+    def boss2(self, n):
+        """Second boss (top right on his perch): strike in jumps while he charges, stand back from the lightning."""
+        first, hp, log, charge = self.frame(), self.word(0xD18), [self.stats(), self.bars()], None
+        key = lambda *b: self.c.call("set_input", port=0, mask=sum(BITS[k] for k in b))
+        while self.frame() - first < n:
+            got, t, x = self.sprites(), self.frame(), self.word(0x8B)
+            pats = [p for _, _, p, a in got if a & 15 == 0]
+            spark = any(p in (0x98, 0x99, 0xA8) for p in pats)
+            ball = 0x91 in pats
+            fire = min((fx - x - 16 for fx, _, p, a in got if a & 15 == 0 and p in (0xA9, 0xB8, 0xB9, 0xC8)), default=999)
+            burn = ball or fire < self.gap
+            charge = (charge or t) if spark and 0x91 not in pats else None
+            blade = [bx - x - 16 for bx, by, p, a in got if p == 0xCD and by > 80]
+            if not ball and self.gap <= fire < 999:      # follow the dying fire, so as to be near when he starts again
+                key("RIGHT") if fire > self.gap + 8 else key()
+                self.advance(2)
+            elif burn or (charge and t - charge > self.late2):
+                key("LEFT") if x > self.back2 else key("RIGHT") if not self.facing_right(got) else key()
+                self.advance(2)
+            elif x < self.near2:         # from far away he throws blades without end: go in, over the blades
+                if any(24 < d < 64 for d in blade):
+                    key("RIGHT", "I")
+                    self.advance(18)
+                key("RIGHT")
+                self.advance(2)
+            else:
+                key("I")
+                self.advance(14)
+                key("I", "UP")
+                self.advance(2)
+                key("I", "UP", "II")
+                self.advance(6)
+                key("UP")
+                self.advance(8)
+                log.append(f"f{self.frame()} strike at x {x}, charge {charge and t - charge}, {self.bars()}")
+            now = self.word(0xD18)
+            if now != hp:
+                log.append(f"f{self.frame()} hp {hp}>{now} x {x} charge {charge and t - charge} burn {burn} blades {blade}")
+                hp = now
+            if hp == 0 or not any(a & 15 == 1 for _, _, _, a in got):
+                log.append("over")
+                break
+        self.c.call("clear_input")
+        return "\n".join([*log[-40:], self.stats(), self.bars()])
+
+    def facing_right(self, got):
+        return not any(a & 0x800 for _, _, _, a in got if a & 15 == 13)
+
     def away(self, got, side):
         """Is Adol looking away from this side?"""
         left = any(a & 0x800 for _, _, _, a in got if a & 15 == 13)
@@ -306,6 +419,98 @@ class Game:
         self.c.call("clear_input")
         return "\n".join([start, *log[-12:], f"{strikes} strikes", self.stats()])
 
+    def go(self, way, n):
+        """Run on (God mode): strike on the way, jump when stuck, stop when the area changes."""
+        low = way.startswith("LOW")            # LOWRIGHT / LOWLEFT: strike crouching
+        move = BITS[way.removeprefix("LOW")]
+        area, first, still, best, jumps, k = self.c.read_memory(0x1F0D27, 1), self.frame(), 0, None, 0, 0
+        while self.frame() - first < n:
+            here = self.wx() if move == BITS["RIGHT"] else -self.wx()
+            if best is None or here > best + 6:
+                if best is not None and here > best + 40:
+                    jumps = 0
+                still, best = 0, here
+            else:
+                still += 1
+            if still >= 4:
+                jumps, still = jumps + 1, 0
+                back = BITS["LEFT"] if move == BITS["RIGHT"] else BITS["RIGHT"]
+                for mask, frames in ([(1, 5), (move | 1, 34), (move, 8)], [(back, 14), (1, 5), (move | 1, 40), (move, 8)])[jumps % 2]:
+                    self.c.call("set_input", port=0, mask=mask)
+                    self.advance(frames)
+                if jumps > 7:
+                    break
+            k += 1
+            if low and k % 2:
+                self.c.call("set_input", port=0, mask=BITS["DOWN"])
+                self.advance(1)
+                self.c.call("set_input", port=0, mask=BITS["DOWN"] | 2)
+                self.advance(4)
+            else:
+                self.c.call("set_input", port=0, mask=move | 2)
+                self.advance(4)
+            self.c.call("set_input", port=0, mask=move)
+            self.advance(8)
+            if self.c.read_memory(0x1F0D27, 1) != area:
+                self.c.call("clear_input")
+                self.advance(70)
+                return f"NEW AREA {self.c.read_memory(0x1F0D27, 1).hex()} after {jumps} jumps; {self.stats()}"
+        self.c.call("clear_input")
+        return f"{'STUCK' if jumps > 7 else 'ran'}, {jumps} jumps; {self.stats()}"
+
+    def brawl(self, n, near=44):
+        """Any boss, God mode: go to his head (the first sprite that is not Adol's) and strike at its height."""
+        first, area, kinds = self.frame(), self.c.read_memory(0x1F0D27, 1), {}
+        key = lambda *b: self.c.call("set_input", port=0, mask=sum(BITS[k] for k in b))
+        bar, log, gone = self.bars(), [self.stats(), self.bars()], 0
+        while self.frame() - first < n:
+            got = self.sprites()
+            me = [(x, y) for x, y, _, a in got if a & 15 == 13]
+            foe = [(x, y) for x, y, p, a in got if a & 15 < 13]
+            if not me or not foe:
+                key()
+                self.advance(4)
+                gone += 1
+                if gone > 90:
+                    log.append("nobody left")
+                    break
+                continue
+            gone = 0
+            ax, ay = min(x for x, _ in me), min(y for _, y in me)
+            dx, dy = foe[0][0] - ax, foe[0][1] - ay
+            side = "RIGHT" if dx >= 0 else "LEFT"
+            if abs(dx) > near:
+                key(side)
+                self.advance(4)
+                continue
+            if self.facing_right(got) != (dx >= 0):
+                key(side)
+                self.advance(2)
+            if dy < -34:
+                key("I", side)
+                self.advance(12)
+                key("I", "UP", "II")
+                self.advance(5)
+                key("UP")
+                self.advance(8)
+            else:
+                pose = ("UP",) if dy < -12 else ("DOWN",) if dy > 14 else ()
+                key(*pose)
+                self.advance(1)
+                key(*pose, "II")
+                self.advance(4)
+                key(*pose)
+                self.advance(5)
+            now = self.bars()
+            if now.split()[-1] != bar.split()[-1]:
+                log.append(f"f{self.frame()} {now} (dx {dx} dy {dy})")
+                bar = now
+            if self.c.read_memory(0x1F0D27, 1) != area or now.split()[-1] == "0":
+                log.append("over")
+                break
+        self.c.call("clear_input")
+        return "\n".join([*log[-30:], self.stats(), self.bars()])
+
     def attack(self, way, n):
         move = 0 if way == "-" else sum(BITS[b] for b in way.split("+"))
         while n > 0:
@@ -331,14 +536,20 @@ class Game:
             elif op == "auto":
                 self.auto, self.since = int(w[1]), 0
             elif op == "save":
-                self.c.call("save_checkpoint", name=w[1] + ".pcec")
-                said.append(f"saved {w[1]}")
+                name = w[1]
+                while (STATES / f"{name}.pcec").exists():     # states are never overwritten
+                    name += "_"
+                self.c.call("save_checkpoint", name=name + ".pcec")
+                said.append(f"saved {name}")
             elif op == "mem":
                 a, n = int(w[1], 16), int(w[2], 16)
                 data = b"".join(self.c.read_memory_block(a + i, min(4096, n - i)) for i in range(0, n, 4096))
                 said += [f"{a + i:06x} {data[i:i + 32].hex(' ')}" for i in range(0, n, 32)]
             elif op == "st":
                 said.append(self.stats())
+            elif op == "god":         # 1 (default) or 0: checks of damage and death need it off
+                self.god = w[1] == "1"
+                said.append(f"god mode {'on' if self.god else 'off'}")
             elif op == "camp":        # screen x where to wait for the boss (0 = always follow him)
                 self.camp = int(w[1])
             elif op == "ambush":      # stand still until the boss is within N pixels
@@ -360,8 +571,20 @@ class Game:
                 self.crouch = False
             elif op == "boss":
                 said.append(self.boss(int(w[1])))
+            elif op == "boss2":       # boss2 N [strike x, waiting x, leave after, gap to the fire]
+                if len(w) > 2:
+                    self.near2, self.back2, self.late2, self.gap = map(int, w[2:6])
+                said.append(self.boss2(int(w[1])))
             elif op == "fight":
                 said.append(self.fight(w[1], int(w[2])))
+            elif op == "wx":          # wx N: walk to room x N
+                said.append(self.walk(int(w[1])))
+            elif op == "stairs":      # stairs DOWN+RIGHT -8: try there, then 8 pixels further left each time
+                said.append(self.stairs(w[1], int(w[2])))
+            elif op == "brawl":       # brawl N: strike at any boss's head
+                said.append(self.brawl(int(w[1])))
+            elif op == "go":
+                said.append(self.go(w[1], int(w[2])))
             elif op == "scr":
                 self.sprites()
                 said.append(f"scroll {self.scroll}")
@@ -374,6 +597,10 @@ class Game:
             elif op == "atk":
                 self.attack(w[1], int(w[2]))
                 said.append(self.stats())
+            elif op == "video":       # video NAME: tile map, tiles, sprites, scroll and registers as JSON
+                state = self.c.read_video_state()
+                (self.out / f"{w[1]}.json").write_text(json.dumps({k: v for k, v in state.items() if not k.endswith("_bytes")}))
+                said.append(f"video state in {self.out / w[1]}.json")
             elif op == "dump":
                 (self.out / w[1]).write_bytes(self.c.read_memory_block(int(w[2], 16), int(w[3], 16)))
                 said.append(f"dumped {self.out / w[1]}")
@@ -422,13 +649,13 @@ def serve(a):
            "20000000000", "100000000000", "hybrid", "--disc", str(DISC), "--libchdr", str(lib),
            "--video-output", "continuous", "--audio-output", "off", "--joypad-region", "usa",
            "--cd-unknown-status", "nec-invalid", "--dev-port", "0", "--dev-start-paused", "on",
-           "--bram", str(BRAM), "--checkpoint-dir", str(STATES), "--checkpoint-context", context.hexdigest(),
+           "--dev-memory-write", "on", "--bram", str(BRAM), "--checkpoint-dir", str(STATES), "--checkpoint-context", context.hexdigest(),
            "--code-capture", str(out / "code.jsonl"), "--capture-profile", "extended",
            "--capture-limit", "262144"]
     if a.load:
         cmd += ["--checkpoint-load", a.load + ".pcec"]
     log = open(out / "host.log", "w")
-    host = subprocess.Popen(["nice", "-n", "10", *cmd], stdout=log, stderr=subprocess.PIPE, text=True)
+    host = subprocess.Popen(["nice", "-n", "15", *cmd], stdout=log, stderr=subprocess.PIPE, text=True)
     port, ready = [], threading.Event()
 
     def read():

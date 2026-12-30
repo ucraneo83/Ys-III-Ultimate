@@ -8,7 +8,7 @@ lists Ys III among its tested games.
 
 ## Status
 
-**Bring-up (since 2026-12-28): played by script to the first boss in the interpreter (2026-12-29); a first native build gives the same result as the interpreter from power-on through the first town; no build to play yet.** See
+**Bring-up (since 2026-12-28): played by script into the ruins (three bosses beaten) in the interpreter (2026-12-29); a first native build gives the same result as the interpreter from power-on through the first town; no build to play yet.** See
 [docs/STATUS.md](docs/STATUS.md) for the current step and
 [docs/DESIGN.md](docs/DESIGN.md) for scope and the enhancement roadmap.
 

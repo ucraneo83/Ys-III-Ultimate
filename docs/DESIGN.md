@@ -60,12 +60,30 @@ Source: `WSL-DIRECTOR/STANDARDS.md`. Nothing playable exists yet, so nearly all 
 | Save anywhere and state save | framework states work, but only within one build: player states need care |
 | **Reduced flashing switch, off by default** | **open; was missing from the roadmap, added here** |
 | Suspend / resume (Essential on the Deck) | open |
+| **Testing mode with God mode, off by default** | open, design below |
 | Documentation statement, licences | done in README and CREDITS |
 | "Windows build not run on real Windows hardware" | to be stated with the first release |
 
 Desirable: text and game speed (the game has its own MESSAGE SLOW/FAST), colour-blind modes, turbo.
 Settings menu: follow the layout of Quintet's shared menu, but write our own code. Its code is PolyForm
-Noncommercial, ours builds on an MIT framework.
+Noncommercial, ours builds on an MIT framework. Since 2026-12-29 what we add is PolyForm
+Noncommercial too ([LICENSE](../LICENSE)), so reusing its menu with credit may now be possible: check the terms
+first (its CRT filter is GPL-3.0 and stays out).
+
+### Testing mode: God mode (user's rule, 2026-12-29), not built yet
+
+No damage and no death; an instant death puts Adol back. A switch in the options, off by default, usable by
+pad; with it off the game is unchanged.
+- The framework can write memory between two pictures, for example health from maximum health (`$0D18` from
+  `$0D1E`, work memory bank F8, two bytes). That gives a quick first version.
+- It is not enough as it stands: its cheats are fixed when the program starts, save states made with them do not load
+  without them, and they cannot be combined with code recording. We need our own switch in the menu, and
+  states that load whichever way the switch stands.
+- To test: a single hit larger than the full health, which could kill before the refill; then stopping the damage
+  itself is needed. Also whether this game has instant deaths at all (volcano, falls): not known yet.
+- Our own scripted playthrough runs **with** it (user, 2026-12-29: tests should be mechanical, looking at the screen
+  for mistakes). Damage, death and "off plays as before" get short checks of their own with it off.
+  `tools/play.py` has a testing version (`god 0|1`, on by default); it is not the player's switch.
 
 The ordered steps to 95 % are in [PLAN.md](PLAN.md).
 
@@ -95,3 +113,9 @@ YsIII-Ultimate/
 ```
 The pcenginerecomp checkout itself lives in WSL at `~/ys3/pcenginerecomp`
 (cloned, not vendored here). Game data / captures / BIOS never enter this repo.
+
+## Title: "ULTIMATE" ribbon (only if we add one)
+
+The user chose FF1's letters with serifs as the style for the Ultimate titles (2026-12-29, relayed by the FF1
+session). Letters: WSL `~/ff1-work/ribbon_letters_ff1.txt`; use this game's own colours and show the user a picture
+before publishing. Ys III has no ribbon at present.

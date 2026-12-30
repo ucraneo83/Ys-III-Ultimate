@@ -13,6 +13,47 @@ either the player's own disc is recompiled on their side (the framework's port-k
 holds only the interpreter, as Quintet's does. Settle before the first package; the Network Overlord
 must be told if recompiled code would ship.
 
+## 2026-12-29, 19:28-20:05: THE RUINS WITH GOD MODE ON (ticket 2026-12-29-175)
+
+Mechanical run, looking at the pictures. God mode of the player script: health filled up every 4 frames; no other change.
+- Town, map, jungle, ruins, four outside areas, Small Shield, curtain room scene, volcano, flame arcs, snake boss
+  (Stone Idol), back, cooled lava, stairs, Elena, the secret passage.
+- **Go on from state `elena2`** (level 9, 100 health, 6,162 gold): through the passage, second boss of the ruins.
+- No crash. Texts, menus, scenes and scenery looked right, except for the finding below.
+- **Finding 1, missing rock edges (volcano, area BD):** after a long jump from the left ledge with a fast diagonal
+  fall, the rounded tops of the rocks are missing along one row and the lava has a square edge; it stays until the
+  area is entered again. These edges are sprites. The sprite list in video memory (both copies) lacks 7 or more of them, and
+  the pattern numbers reach 299, so the game seems to run out of room for edge patterns. **Probably a flaw of the
+  original game, not proven:** to be repeated in another PC Engine emulator. Repeat: state `back4_`, `go LEFT 130; w 8;
+  RIGHT 5; RIGHT+I 60; RIGHT 40`. Pictures: `~/ys3/work/faults/gap1` (private).
+  **How to check it:** Mesen (`~/emu/Mesen2`) runs PC Engine CD games from a CUE image, but not our states. So: from state
+  `back4_` save in the game's own menu, carry the 2 KB of save memory over, load there and jump. Tests saving too. Our
+  disc is a CHD, so a CUE copy is needed (`YsI-II-SNES/tools/chd_cd.py cue`, audio tracks silent). Needs a slot; not done yet.
+- To compare as well: in dark doorways Adol is covered by a checkered sprite. Looks intended.
+- For the player's God mode: the health number in the picture is not redrawn when health is written to memory.
+
+Tools new in `tools/play.py`: `god`, `go`, `wx`, `stairs`, `brawl` (snake boss: about 400 frames), `video`.
+Room position = word at `$0080` x 8 + `$008B` (near the end of a room both change at once, so steps count double).
+
+## 2026-12-29, 14:42-15:20: SECOND BOSS BEATEN, back in town (ticket 2026-12-29-154, released)
+
+Played by script in the interpreter, with save states and several tries at the boss; no memory changed, no cheats.
+- Long Sword on, miner, two waterfall shafts, lower cave, second boss, Sunset Statue, Chester and the mayor,
+  outside the mine, town, scene with Elena and Dogi at the lodge.
+- Adol: level 8, 90 of 90 health, 4,113 experience, 2,686 gold, ring energy 164, ring off.
+- **Go on from state `lodge3`** (in the lodge, scene over). Next: shops, train to about level 10, the ruins.
+- No crash or broken picture in the pictures taken. Sound, motion and an independent emulator: still unchecked.
+
+What was learned (`tools/play.py` has the fight as `boss2`):
+- Second boss: close to him he charges about 110 frames, then lightning sweeps left; from far away he throws blades
+  without end. Only one strike counts per cycle: `boss2 900 204 124 60 60` (strike at x 204, wait at 124).
+  With the Power Ring a strike takes 30 of his 240, without it 15. From 65 health he was beaten with 15 left.
+- **Taking a ring off:** SELECT, I, ring row, LEFT past the first ring, I. Off, it gains energy with every kill;
+  on, it loses about 1 every 40 frames.
+- II talks to people. Stairs down: stand a little left of the top, then DOWN and RIGHT.
+- After the statue: jump to the right under the empty perch, that is the way to the next room.
+- The scenes with Chester and at the lodge are spoken without text: first candidates for our subtitles.
+
 ## 2026-12-29, 11:00: FIRST NATIVE BUILD, same result as the interpreter (ticket 2026-12-29-112, released)
 
 - `tools/native.py`: 74 recordings, 54,504 distinct instructions, compiled in 255 s with two jobs; program 8.7 MB.

@@ -21,12 +21,12 @@ Level about 5 is the guide's advice for this version.
 Same source, in our own words, only what concerns the PC Engine CD version. The guide gives no prices or
 shop lists, does not describe the first Garland fight, and leaves some items unnamed.
 
-**Tigre mine, lower part.** Back to the miner (he asks for help for the mayor), down the stairs, drop down;
+**Tigre mine, lower part (checked in the game 2026-12-29, all correct except that the scene on the way out is outside the mine).** Back to the miner (he asks for help for the mayor), down the stairs, drop down;
 enemies fall from the ceiling. Second boss behind a door: far away it throws flame, close up its head
 lightning hurts; stay under it and strike in jumps. First statue. Room to the right: Chester. Town: lodge,
 Dogi and Elena; armour.
 
-**Ruins (Alcaino).** Jungle path to the right; train to level 10 first. Right, stairs down, right (some
+**Ruins (Alcaino), checked up to Elena 2026-12-29.** On the map: twice right from the town. After the snake boss: up over the mound to the left wall, jump right onto the overhang; Healing Herb on that wall. Jungle path to the right; train to level 10 first. Right, stairs down, right (some
 enemies only crouching). Room with fireballs: stairs halfway, small shield. **Save before the next door: no
 way out or healing for a while.** Curtain room, Chester, the pit. Go left: volcano, outrun the flame arcs,
 snake boss (only the head), amulet. Back and to the right, stairs, Elena, secret passage behind the
