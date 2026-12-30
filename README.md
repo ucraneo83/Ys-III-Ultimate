@@ -6,6 +6,10 @@ recompilation using the community framework
 [**pcenginerecomp**](https://github.com/rages4calm/pcenginerecomp) (MIT), which
 lists Ys III among its tested games.
 
+## AI disclosure
+
+What this project adds was written with Claude, an AI model from Anthropic, under the maintainer's supervision.
+
 ## Status
 
 **Bring-up (since 2026-12-28): played by script into the ruins (three bosses beaten) in the interpreter (2026-12-29); a first native build gives the same result as the interpreter from power-on through the first town; no build to play yet.** See
